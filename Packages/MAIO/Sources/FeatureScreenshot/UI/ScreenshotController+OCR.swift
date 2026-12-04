@@ -53,6 +53,17 @@ extension ScreenshotController {
         }
     }
 
+    /// 贴图自动识别出的文字：这条历史还没有文字时写进去，历史窗口就能按它搜索（不覆盖 ⌘O 识别的结果）
+    func pinTextRecognized(_ text: String, recordID: String?) {
+        context.logger.info("贴图识别出文字：\(text.count) 字")
+        guard let recordID, let history else { return }
+        Task {
+            guard let record = await history.record(id: recordID), record.ocrText?.isEmpty ?? true else { return }
+            try? await history.setOCRText(text, id: recordID)
+            historyWindow?.reload()
+        }
+    }
+
     /// 历史记录：识别文字或翻译
     func recognizeRecord(_ id: String, translate: Bool) async {
         guard let history, let record = await history.record(id: id),

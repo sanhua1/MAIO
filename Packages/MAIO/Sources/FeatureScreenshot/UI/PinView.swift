@@ -1,10 +1,10 @@
 import AppKit
+import VisionKit
 
-/// 贴图的内容：图片（可旋转、缩放）、自绘阴影、悬停边框、缩放比例提示；处理鼠标和键盘。
+/// 贴图的内容：图片（可旋转、缩放）、自绘阴影（有焦点时主题色、没有时灰色）、缩放比例提示；处理鼠标和键盘。
 @MainActor
 final class PinView: NSView {
     weak var window_: PinWindow?
-    private var isHovered = false
     private var hint: String?
     private var hintTask: Task<Void, Never>?
     /// 滚轮一格 = 一步（开了平滑滚动时一格会变成一串事件）
@@ -27,6 +27,60 @@ final class PinView: NSView {
         ))
     }
 
+    // MARK: 可选中的文字
+
+    private weak var textView: ImageAnalysisOverlayView?
+    /// 正在把按下转交给文字层
+    private var forwardingToText = false
+    /// 拖动贴图：按下时的鼠标位置和窗口原点（屏幕坐标）
+    private var dragStart: (mouse: CGPoint, origin: CGPoint)?
+    /// 键盘焦点是鼠标移进来时拿到的（没点过）
+    private var hoverFocused = false
+
+    /// 放上实况文本层（盖在图片上，大小跟着贴图内容）
+    func install(_ overlay: ImageAnalysisOverlayView) {
+        textView = overlay
+        addSubview(overlay)
+        layoutTextView()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        layoutTextView()
+    }
+
+    /// 文字层的大小必须和图片完全一致：不用 autoresizingMask（视图大小还是 0 时加进来，内部会多出一截，
+    /// 实测文字区域整体往上偏约 12 pt），每次手动设好，再让系统重新计算文字位置
+    private func layoutTextView() {
+        guard let textView,
+              bounds.width > PinState.margin * 2, bounds.height > PinState.margin * 2 else { return }
+        textView.frame = bounds.insetBy(dx: PinState.margin, dy: PinState.margin)
+        textView.setContentsRectNeedsUpdate()
+    }
+
+    /// 按住选字修饰键（默认 ⌥）时，鼠标交给文字层（光标、拖选）；选中文字上的右键出系统菜单；其他一律给贴图（拖动、双击关闭）
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        guard let hit, let textView, hit.isDescendant(of: textView), let pin = window_ else { return hit }
+        if isSelecting {
+            return hit
+        }
+        if NSApp.currentEvent?.type == .rightMouseDown, pin.textOverlay.selectedText != nil {
+            let local = superview.map { convert(point, from: $0) } ?? point
+            return pin.textOverlay.hasText(at: local, in: self) ? hit : self
+        }
+        return self
+    }
+
+    /// 现在是不是选字：开了选字、识别出了文字、按着选字修饰键。
+    /// 读当前键盘状态：经过 MAIO 自己的事件处理后，鼠标事件里的修饰键可能丢失（实测按住 ⌘ 拖动时 flags 是 0）
+    private var isSelecting: Bool {
+        guard let pin = window_, pin.textOverlay.isReady else { return false }
+        let controls = pin.controls()
+        let flags = controls.selectModifier.flags
+        return controls.selectsText && !flags.isEmpty && NSEvent.modifierFlags.contains(flags)
+    }
+
     // MARK: 绘制
 
     override func draw(_: NSRect) {
@@ -34,12 +88,12 @@ final class PinView: NSView {
         let state = pin.state
         let content = bounds.insetBy(dx: PinState.margin, dy: PinState.margin)
         context.saveGState()
-        // 阴影：系统主题色的发光（跟着图片的形状，透明圆角也贴合）；悬停或选中时更亮。关掉阴影后就是一张纯粹的图
+        // 阴影：发光跟着图片的形状（透明圆角也贴合）。有键盘焦点时是系统主题色，没有时是灰色。
+        // 关掉阴影后就是一张纯粹的图
         if state.showsShadow {
-            let strength: CGFloat = isHovered || pin.isKeyWindow ? 0.95 : 0.6
-            context.setShadow(
-                offset: .zero, blur: 10, color: NSColor.controlAccentColor.withAlphaComponent(strength).cgColor,
-            )
+            let color = pin.isKeyWindow
+                ? NSColor.controlAccentColor.withAlphaComponent(0.95) : NSColor.gray.withAlphaComponent(0.55)
+            context.setShadow(offset: .zero, blur: 10, color: color.cgColor)
         }
         context.interpolationQuality = state.zoom >= 2 ? .none : .high
         context.translateBy(x: content.midX, y: content.midY)
@@ -78,22 +132,66 @@ final class PinView: NSView {
     // MARK: 鼠标
 
     override func mouseEntered(with _: NSEvent) {
-        isHovered = true
-        needsDisplay = true
+        focusOnHover()
     }
 
     override func mouseExited(with _: NSEvent) {
-        isHovered = false
-        needsDisplay = true
+        returnHoverFocus()
+    }
+
+    /// 鼠标移到贴图上就拿到键盘焦点：⌘ 等按键发给贴图，不会触发后面 App 的快捷键。
+    /// 贴图是不激活 App 的面板，成为 key 后键盘归它，前台 App 不变
+    private func focusOnHover() {
+        guard let window, !window.isKeyWindow else { return }
+        window.makeKey()
+        // 只 makeKey 时第一响应者是窗口本身，按键到不了贴图（点击时系统才会自动设成被点的视图）
+        window.makeFirstResponder(self)
+        hoverFocused = true
+    }
+
+    /// 只是路过（没点过）就移出去：把键盘焦点还给前台 App；点过贴图则焦点留在贴图上
+    private func returnHoverFocus() {
+        guard hoverFocused else { return }
+        hoverFocused = false
+        // 贴图成为 key 后 NSApp.isActive 也是 true（实测），所以按前台 App 判断：前台不是 MAIO 就交出键盘
+        guard window?.isKeyWindow == true, let front = NSWorkspace.shared.frontmostApplication,
+              front.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        NSApp.deactivate()
+        front.activate()
     }
 
     override func mouseDown(with event: NSEvent) {
+        hoverFocused = false
         window?.makeKey()
+        // 选字：文字层在贴图刚成为 key 时可能不接收按下，会转回这里，再交给它一次（只转一次，防止来回转）
+        if !forwardingToText, isSelecting, let textView {
+            forwardingToText = true
+            defer { forwardingToText = false }
+            textView.mouseDown(with: event)
+            return
+        }
+        guard !forwardingToText else { return }
+        window_?.textOverlay.clearSelection()
         if event.clickCount >= 2 {
             window_?.perform(.close)
             return
         }
-        window?.performDrag(with: event)
+        // 自己跟着鼠标移动窗口：盖上实况文本层后 performDrag 不再生效（实测窗口不动）
+        if let window {
+            dragStart = (window.convertPoint(toScreen: event.locationInWindow), window.frame.origin)
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let dragStart, let window else { return }
+        let mouse = window.convertPoint(toScreen: event.locationInWindow)
+        window.setFrameOrigin(CGPoint(
+            x: dragStart.origin.x + mouse.x - dragStart.mouse.x, y: dragStart.origin.y + mouse.y - dragStart.mouse.y,
+        ))
+    }
+
+    override func mouseUp(with _: NSEvent) {
+        dragStart = nil
     }
 
     override func rightMouseDown(with event: NSEvent) {
@@ -150,7 +248,7 @@ final class PinView: NSView {
         guard let pin = window_ else { return }
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
-        if handleStepKey(event, modifiers: modifiers, pin: pin) {
+        if handleStepKey(event, modifiers: modifiers, pin: pin) || handleTextKey(event, modifiers: modifiers, pin: pin) {
             return
         }
         switch (key, modifiers) {
@@ -171,6 +269,20 @@ final class PinView: NSView {
         }
     }
 
+    /// 选中了文字时：⌘C 复制文字（否则照常复制图片），Esc 先取消选择（再按一次才关闭）
+    private func handleTextKey(_ event: NSEvent, modifiers: NSEvent.ModifierFlags, pin: PinWindow) -> Bool {
+        guard let text = pin.textOverlay.selectedText else { return false }
+        if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "c" {
+            pin.perform(.copyText(text))
+            return true
+        }
+        if event.keyCode == 53 {
+            pin.textOverlay.clearSelection()
+            return true
+        }
+        return false
+    }
+
     /// 修饰键 + - / =：缩放或透明度，每次 5%（按物理键位，24 是 =，27 是 -）
     private func handleStepKey(_ event: NSEvent, modifiers: NSEvent.ModifierFlags, pin: PinWindow) -> Bool {
         guard event.keyCode == 24 || event.keyCode == 27,
@@ -187,69 +299,6 @@ final class PinView: NSView {
         guard window?.isKeyWindow == true, event.modifierFlags.contains(.command) else { return false }
         keyDown(with: event)
         return true
-    }
-}
-
-/// 贴图的右键菜单（spec 3.3）
-@MainActor
-enum PinMenu {
-    static func make(for pin: PinWindow) -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        func item(_ title: String, _ key: String = "", action: @escaping () -> Void) {
-            menu.addItem(ClosureMenuItem.make(title: title, keyEquivalent: key, action: action))
-        }
-        item("复制", "c") { pin.perform(.copy) }
-        item("保存…", "s") { pin.perform(.save) }
-        item("编辑标注", "e") { pin.perform(.edit) }
-        item("识别文字") { pin.perform(.ocr) }
-        item("翻译") { pin.perform(.translate) }
-        menu.addItem(.separator())
-        item("顺时针旋转", "r") { pin.apply { $0.rotate(clockwise: true) } }
-        item("逆时针旋转") { pin.apply { $0.rotate(clockwise: false) } }
-        item("恢复原始大小") { pin.apply { $0.zoom = 1 } }
-        let opacity = NSMenu()
-        for percent in stride(from: 100, through: 20, by: -20) {
-            let entry = ClosureMenuItem.make(title: "\(percent)%", keyEquivalent: "") {
-                pin.setOpacity(CGFloat(percent) / 100)
-            }
-            entry.state = Int((pin.state.opacity * 100).rounded()) == percent ? .on : .off
-            opacity.addItem(entry)
-        }
-        let opacityItem = NSMenuItem(title: "透明度", action: nil, keyEquivalent: "")
-        opacityItem.submenu = opacity
-        menu.addItem(opacityItem)
-        let shadow = ClosureMenuItem.make(title: "阴影", keyEquivalent: "") { pin.apply { $0.showsShadow.toggle() } }
-        shadow.state = pin.state.showsShadow ? .on : .off
-        menu.addItem(shadow)
-        menu.addItem(.separator())
-        item("关闭", "w") { pin.perform(.close) }
-        item("关闭全部贴图") { pin.perform(.closeAll) }
-        return menu
-    }
-}
-
-/// 用闭包响应的菜单项。target 是弱引用，所以把动作对象同时放进 representedObject 保持住
-@MainActor
-enum ClosureMenuItem {
-    static func make(title: String, keyEquivalent: String, action handler: @escaping () -> Void) -> NSMenuItem {
-        let action = MenuAction(handler)
-        let item = NSMenuItem(title: title, action: #selector(MenuAction.run), keyEquivalent: keyEquivalent)
-        item.target = action
-        item.representedObject = action
-        return item
-    }
-}
-
-private final class MenuAction: NSObject {
-    private let handler: () -> Void
-
-    init(_ handler: @escaping () -> Void) {
-        self.handler = handler
-    }
-
-    @objc func run() {
-        handler()
     }
 }
 

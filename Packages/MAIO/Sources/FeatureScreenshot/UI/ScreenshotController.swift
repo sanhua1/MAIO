@@ -36,6 +36,7 @@ final class ScreenshotController {
         pins.onAction = { [weak self] pin, action in self?.handle(action, from: pin) }
         let settings = context.settings
         pins.controls = { settings.load(ScreenshotSettings.self).pinControls }
+        pins.onTextRecognized = { [weak self] pin, text in self?.pinTextRecognized(text, recordID: pin.recordID) }
     }
 
     /// 启用时预先创建遮罩窗口并预热截图接口（spec 5.3），并按上限清理历史

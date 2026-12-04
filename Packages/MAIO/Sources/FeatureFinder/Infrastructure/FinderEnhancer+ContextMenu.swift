@@ -65,10 +65,9 @@ extension FinderEnhancer {
             ?? KeyChord(keyCode: FinderKeymap.Key.c, modifiers: .command)
     }
 
-    /// 从模板新建：先在临时目录复制一份（起好不重名的名字），再让 Finder 移进目标文件夹并进入重命名
+    /// 从模板新建：先在临时目录基于模板建一份全新文件（起好不重名的名字、不带模板旧日期），再让 Finder 移进目标文件夹并进入重命名
     private func newFile(fromTemplate template: String, in target: URL?) async {
         guard let templates, let target else { return }
-        let source = templates.url(of: template)
         switch await FinderScripting.uniqueName(FileTemplates.newFileName(for: template), in: target) {
         case let .success(name):
             let manager = FileManager.default
@@ -76,7 +75,7 @@ extension FinderEnhancer {
             let file = staging.appending(path: name)
             do {
                 try manager.createDirectory(at: staging, withIntermediateDirectories: true)
-                try manager.copyItem(at: source, to: file)
+                try templates.instantiate(template, to: file)
             } catch {
                 context.overlay.showError("模板「\(template)」读取失败：\(error.localizedDescription)")
                 return

@@ -99,6 +99,14 @@ struct ScreenshotSettingsView: View {
         if value.pinZoomModifier == value.pinOpacityModifier {
             Label("两个修饰键相同时，只能调整缩放", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
         }
+        Toggle(isOn: $value.pinSelectsText) {
+            LabelWithInfo("贴图上可以直接选中文字", info: ScreenshotHelp.pinText)
+        }
+        if value.pinSelectsText {
+            Picker("选中贴图文字：按住修饰键拖动", selection: $value.pinSelectModifier) {
+                ForEach(PinModifier.allCases.filter { $0 != .none }, id: \.self) { Text($0.title).tag($0) }
+            }
+        }
     }
 
     @ViewBuilder private var historyRows: some View {
@@ -142,6 +150,10 @@ enum ScreenshotHelp {
     在贴图上按住修饰键滚动滚轮（或按修饰键 + - / =），每次缩放或调整透明度 5%。默认直接滚轮（或 - =）缩放，⌘ + 滚轮（或 ⌘- ⌘=）调透明度。
     缩放以鼠标为中心；触控板双指捏合也可以缩放。数字键 1～9、0 直接把透明度设为 10%～90%、100%。
     如果系统「辅助功能 → 缩放」里打开了"使用修饰键滚动来缩放"，那个修饰键会先被系统用掉，请换一个。
+    """
+    static let pinText = """
+    贴图后自动在后台识别图里的文字（系统实况文本，离线）。按住下面选的修饰键（默认 ⌥）在文字上拖动就能选中，⌘C 复制选中的文字。
+    不按修饰键时和原来一样：拖动是移动贴图，双击关闭。没选中文字时 ⌘C 照常复制图片。
     """
     static let history = """
     每次截图、贴图都会保存到截图历史（包括可以重新编辑的标注），在历史里可以重新贴图、复制、编辑、删除。

@@ -108,15 +108,23 @@ extension ScreenshotController {
                 ImageExporter.copyToPasteboard(png: png)
                 context.overlay.showHUD("已复制贴图", symbol: "doc.on.doc")
             }
+        case let .copyText(text):
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+            context.overlay.showHUD("已复制文字", symbol: "doc.on.doc")
         case .save:
             guard let png = ImageExporter.pngData(pin.outputImage) else { return }
             save(png, date: Date(), asksLocation: context.settings.load(ScreenshotSettings.self).askSaveLocation, announce: true)
         case .edit:
             guard let recordID = pin.recordID else { return }
             Task { await beginEdit(recordID: recordID, pin: pin) }
-        case .ocr, .translate:
+        case .ocr:
             let image = pin.outputImage
-            Task { await recognize(image, recordID: pin.recordID, translate: action == .translate) }
+            Task { await recognize(image, recordID: pin.recordID, translate: false) }
+        case .translate:
+            let image = pin.outputImage
+            Task { await recognize(image, recordID: pin.recordID, translate: true) }
         case .close:
             pins.close(pin)
         case .closeAll:

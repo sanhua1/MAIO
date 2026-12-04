@@ -93,4 +93,8 @@ enum PinModifier: String, Codable, CaseIterable, Sendable {
 struct PinControls: Equatable, Sendable {
     var zoomModifier = PinModifier.none
     var opacityModifier = PinModifier.command
+    /// 贴图后自动识别文字，可以直接在贴图上选中、复制
+    var selectsText = true
+    /// 按住这个修饰键拖动是选中文字（不按是移动贴图）
+    var selectModifier = PinModifier.option
 }

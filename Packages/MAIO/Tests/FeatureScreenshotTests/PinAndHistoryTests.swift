@@ -173,3 +173,33 @@ struct ScreenshotSettingsMigrationTests {
         #expect(custom.objectValue?["pinZoomModifier"] == .string("option"))
     }
 }
+
+struct PinTextTests {
+    @Test func `select text with option by default`() {
+        let controls = ScreenshotSettings().pinControls
+        #expect(controls.selectsText)
+        #expect(controls.selectModifier == .option)
+        var settings = ScreenshotSettings()
+        settings.pinSelectModifier = .none
+        #expect(settings.pinControls.selectModifier == .option)
+        settings.pinSelectModifier = .command
+        #expect(settings.pinControls.selectModifier == .command)
+    }
+
+    @Test @MainActor func `pinned text is recognized and selectable`() async throws {
+        let content = try #require(PasteboardImage.render(text: "Hello MAIO pin text", scale: 2))
+        let overlay = PinTextOverlay()
+        overlay.view.frame = CGRect(
+            x: 0,
+            y: 0,
+            width: CGFloat(content.image.width) / 2,
+            height: CGFloat(content.image.height) / 2,
+        )
+        let text = await withCheckedContinuation { continuation in
+            overlay.onRecognized = { continuation.resume(returning: $0) }
+            overlay.analyze(content.image)
+        }
+        #expect(text.contains("MAIO"))
+        #expect(overlay.selectedText == nil)
+    }
+}

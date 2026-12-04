@@ -6,6 +6,8 @@ final class PinManager {
     private(set) var pins: [PinWindow] = []
     var onAction: (PinWindow, PinAction) -> Void = { _, _ in }
     var controls: () -> PinControls = { PinControls() }
+    /// 贴图自动识别出文字（写进历史供搜索）
+    var onTextRecognized: (PinWindow, String) -> Void = { _, _ in }
 
     /// 贴一张图。contentRect 是贴图内容的全局矩形（左上角原点，pt）
     @discardableResult
@@ -15,12 +17,18 @@ final class PinManager {
         )
         pin.onAction = { [weak self] pin, action in self?.onAction(pin, action) }
         pin.controls = { [weak self] in self?.controls() ?? PinControls() }
+        pin.textOverlay.onRecognized = { [weak self, weak pin] text in
+            guard let self, let pin else { return }
+            onTextRecognized(pin, text)
+        }
         pins.append(pin)
         pin.orderFrontRegardless()
+        pin.refreshText()
         return pin
     }
 
     func close(_ pin: PinWindow) {
+        pin.textOverlay.cancel()
         pin.orderOut(nil)
         pin.close()
         pins.removeAll { $0 === pin }
@@ -28,6 +36,7 @@ final class PinManager {
 
     func closeAll() {
         for pin in pins {
+            pin.textOverlay.cancel()
             pin.orderOut(nil)
             pin.close()
         }

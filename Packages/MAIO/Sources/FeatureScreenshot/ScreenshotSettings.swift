@@ -32,8 +32,16 @@ struct ScreenshotSettings: FeatureSettings {
     /// 贴图透明度：修饰键 + 滚轮（或 - =），默认 ⌘
     var pinOpacityModifier = PinModifier.command
 
+    /// 贴图后自动识别文字，可以在贴图上直接选中、复制（系统实况文本）
+    var pinSelectsText = true
+    /// 在贴图上按住这个修饰键拖动是选中文字，不按是移动贴图。不能是"不按修饰键"
+    var pinSelectModifier = PinModifier.option
+
     var pinControls: PinControls {
-        PinControls(zoomModifier: pinZoomModifier, opacityModifier: pinOpacityModifier)
+        PinControls(
+            zoomModifier: pinZoomModifier, opacityModifier: pinOpacityModifier,
+            selectsText: pinSelectsText, selectModifier: pinSelectModifier == .none ? .option : pinSelectModifier,
+        )
     }
 
     /// 标注工具上次用过的颜色、大小、选项

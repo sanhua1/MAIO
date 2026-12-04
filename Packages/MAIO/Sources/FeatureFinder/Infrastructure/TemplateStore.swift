@@ -19,6 +19,40 @@ struct TemplateStore {
         directory.appending(path: name)
     }
 
+    /// 用模板在指定位置创建一个全新的文件或文档包：
+    /// 普通文件只复制内容并新建文件（不沿用模板的旧时间戳和扩展属性）；目录 / 包复制后递归重置创建和修改时间。
+    func instantiate(_ template: String, to destination: URL, now: Date = .now) throws {
+        let manager = FileManager.default
+        let source = url(of: template).resolvingSymlinksInPath()
+        var isDirectory: ObjCBool = false
+        guard manager.fileExists(atPath: source.path(percentEncoded: false), isDirectory: &isDirectory) else {
+            throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: source.path(percentEncoded: false)])
+        }
+        if isDirectory.boolValue {
+            try manager.copyItem(at: source, to: destination)
+            Self.resetTimestamps(at: destination, to: now, manager: manager)
+        } else {
+            let data = try Data(contentsOf: source, options: .mappedIfSafe)
+            try data.write(to: destination, options: .withoutOverwriting)
+        }
+    }
+
+    private static func resetTimestamps(at root: URL, to date: Date, manager: FileManager) {
+        let attributes: [FileAttributeKey: Any] = [.creationDate: date, .modificationDate: date]
+        let rootPath = root.path(percentEncoded: false)
+        // 先改内部子项，最后改根目录，避免改动子项又刷新父目录的修改时间
+        if let enumerator = manager.enumerator(at: root, includingPropertiesForKeys: nil) {
+            var children: [URL] = []
+            while let item = enumerator.nextObject() as? URL {
+                children.append(item)
+            }
+            for item in children.reversed() {
+                try? manager.setAttributes(attributes, ofItemAtPath: item.path(percentEncoded: false))
+            }
+        }
+        try? manager.setAttributes(attributes, ofItemAtPath: rootPath)
+    }
+
     /// 模板文件夹不存在时创建，并放入默认模板
     func seedIfNeeded() {
         let manager = FileManager.default

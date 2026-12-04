@@ -3,6 +3,8 @@ import AppKit
 /// 贴图窗口的操作（由 PinManager 处理）
 enum PinAction {
     case copy
+    /// 复制贴图上选中（或全部）的文字
+    case copyText(String)
     case save
     case edit
     case ocr
@@ -23,6 +25,8 @@ final class PinWindow: NSPanel {
     private(set) var scale: CGFloat
     private(set) var state: PinState
     private let pinView: PinView
+    /// 贴图上可选中的文字（系统实况文本）
+    let textOverlay = PinTextOverlay()
     var onAction: (PinWindow, PinAction) -> Void = { _, _ in }
     /// 缩放、透明度用哪个修饰键（读设置）
     var controls: () -> PinControls = { PinControls() }
@@ -51,11 +55,23 @@ final class PinWindow: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         pinView.window_ = self
         contentView = pinView
+        pinView.install(textOverlay.view)
         setContent(origin: contentRect.origin)
     }
 
     override var canBecomeKey: Bool {
         true
+    }
+
+    /// 发光颜色跟着焦点变（有焦点主题色，没有灰色）
+    override func becomeKey() {
+        super.becomeKey()
+        pinView.needsDisplay = true
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        pinView.needsDisplay = true
     }
 
     /// 贴图内容左上角的全局坐标
@@ -85,9 +101,24 @@ final class PinWindow: NSPanel {
     /// 修改状态后重新布局；anchor 为 nil 时保持中心不动
     func apply(_ change: (inout PinState) -> Void) {
         let oldRect = contentRect
+        let oldTurns = state.quarterTurns
         change(&state)
         let new = state.contentSize
         setContent(origin: CGPoint(x: oldRect.midX - new.width / 2, y: oldRect.midY - new.height / 2))
+        if state.quarterTurns != oldTurns {
+            refreshText()
+        }
+    }
+
+    /// 识别贴图上的文字（按当前旋转）；设置里关掉了就不识别、不显示
+    func refreshText() {
+        guard controls().selectsText else {
+            textOverlay.cancel()
+            textOverlay.view.isHidden = true
+            return
+        }
+        textOverlay.view.isHidden = false
+        textOverlay.analyze(outputImage)
     }
 
     /// 以鼠标为中心连续缩放（触控板双指缩放），范围 10%～500%
@@ -132,6 +163,7 @@ final class PinWindow: NSPanel {
         self.scale = scale
         state.imageSize = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
         setContent(origin: origin)
+        refreshText()
     }
 
     /// 按当前旋转输出的图片（复制、保存用）
