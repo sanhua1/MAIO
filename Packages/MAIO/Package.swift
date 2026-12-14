@@ -15,6 +15,7 @@ let features: [String] = [
     "Launcher",
     "Keys",
     "Display",
+    "InputMethod",
     // @new-feature-marker
 ]
 

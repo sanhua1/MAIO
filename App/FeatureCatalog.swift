@@ -1,6 +1,7 @@
 import FeatureClipboard
 import FeatureDisplay
 import FeatureFinder
+import FeatureInputMethod
 import FeatureKeys
 import FeatureLauncher
 import FeatureScreenshot
@@ -28,6 +29,7 @@ enum FeatureCatalog {
         FinderFeature.self,
         KeysFeature.self,
         DisplayFeature.self,
+        InputMethodFeature.self,
         // @new-feature-catalog
     ]
 }
