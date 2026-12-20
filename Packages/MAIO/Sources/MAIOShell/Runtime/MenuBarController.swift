@@ -4,7 +4,7 @@ import MAIOKit
 import SwiftUI
 
 /// 菜单栏图标与菜单。菜单每次打开时重新生成，保证状态最新。
-/// 内容：（缺权限时的提示）→ 各功能的菜单视图 → 检查更新、设置、退出。不再列出功能开关（在设置里管理）。
+/// 内容：（缺权限时的提示）→ 各功能的菜单视图 → 检查更新、设置、重启、退出。不再列出功能开关（在设置里管理）。
 @MainActor
 final class MenuBarController: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -35,6 +35,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
         menu.addItem(updateItem(controller.updater))
         menu.addItem(makeItem("设置…", #selector(openSettings), key: ","))
+        menu.addItem(makeItem("重启 MAIO", #selector(restart), key: ""))
         menu.addItem(makeItem("退出 MAIO", #selector(quit), key: "q"))
     }
 
@@ -85,6 +86,14 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     @objc private func openPermissions() {
         controller?.showSettings(pane: .general)
+    }
+
+    @objc private func restart() {
+        do {
+            try AppTermination.restart()
+        } catch {
+            controller?.overlay.showHUD("重启失败：\(error.localizedDescription)", symbol: "exclamationmark.triangle")
+        }
     }
 
     @objc private func quit() {

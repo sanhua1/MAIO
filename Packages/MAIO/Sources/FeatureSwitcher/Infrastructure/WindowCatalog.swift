@@ -19,7 +19,13 @@ enum WindowCatalog {
         let isHidden: Bool
     }
 
-    /// 在主线程收集 App 列表（NSWorkspace 需要），然后在后台查询各 App 的窗口。
+    struct OwnWindowInfo: Sendable {
+        let id: UInt32
+        let title: String
+        let isMinimized: Bool
+    }
+
+    /// 在主线程收集 App 列表（NSWorkspace 需要）与 MAIO 自身的可见标准窗口，然后在后台查询其他 App。
     @MainActor
     static func snapshot() async -> Snapshot {
         let ownPID = ProcessInfo.processInfo.processIdentifier
@@ -31,14 +37,57 @@ enum WindowCatalog {
                 bundleID: $0.bundleIdentifier,
                 isHidden: $0.isHidden,
             ) }
-        return await Task.detached(priority: .userInitiated) { collect(apps) }.value
+        let ownApp = AppInfo(
+            pid: ownPID,
+            name: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "MAIO",
+            bundleID: Bundle.main.bundleIdentifier,
+            isHidden: NSApp.isHidden,
+        )
+        let ownWindows = collectOwnWindows()
+        return await Task.detached(priority: .userInitiated) {
+            collect(apps, ownApp: ownApp, ownWindows: ownWindows)
+        }.value
     }
 
-    private static func collect(_ apps: [AppInfo]) -> Snapshot {
+    @MainActor
+    private static func collectOwnWindows() -> [OwnWindowInfo] {
+        NSApp.windows.compactMap { window in
+            guard !(window is NSPanel),
+                  window.level == .normal,
+                  window.styleMask.contains(.titled),
+                  window.isVisible || window.isMiniaturized,
+                  window.windowNumber > 0,
+                  isLargeEnough(window.frame.size)
+            else { return nil }
+            return OwnWindowInfo(
+                id: UInt32(window.windowNumber),
+                title: window.title,
+                isMinimized: window.isMiniaturized,
+            )
+        }
+    }
+
+    private static func collect(
+        _ apps: [AppInfo],
+        ownApp: AppInfo,
+        ownWindows: [OwnWindowInfo],
+    ) -> Snapshot {
         let screen = onScreenWindows()
         let zOrder = Dictionary(screen.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         var records: [WindowRecord] = []
         var elements: [UInt32: AXElementBox] = [:]
+        for window in ownWindows {
+            records.append(WindowRecord(
+                pid: ownApp.pid,
+                appName: ownApp.name,
+                bundleID: ownApp.bundleID,
+                windowID: window.id,
+                title: window.title,
+                isMinimized: window.isMinimized,
+                isAppHidden: ownApp.isHidden,
+                zIndex: window.isMinimized || ownApp.isHidden ? nil : zOrder[window.id],
+            ))
+        }
         for app in apps {
             // App 暂时不响应辅助功能查询（刚启动、正忙）时，用屏幕上的窗口顶替，不让它整个从列表里消失
             let windows = windows(of: app.pid) ?? fallbackWindows(of: app.pid, from: screen)

@@ -4,6 +4,7 @@ import FeatureFinder
 import FeatureInputMethod
 import FeatureKeys
 import FeatureLauncher
+import FeatureMicrophone
 import FeatureScreenshot
 import FeatureScroll
 import FeatureSwitcher
@@ -30,6 +31,7 @@ enum FeatureCatalog {
         KeysFeature.self,
         DisplayFeature.self,
         InputMethodFeature.self,
+        MicrophoneFeature.self,
         // @new-feature-catalog
     ]
 }

@@ -58,7 +58,9 @@ release: MAIO.xcodeproj ## 打包发布版：自签名证书签名（ADR-0016）
 	@rm -rf $(RELEASE_DIR)
 	@xcodebuild -project MAIO.xcodeproj -scheme MAIO -destination "platform=macOS,arch=arm64" -configuration Release \
 		-derivedDataPath $(BUILD_DIR) -quiet build CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual
-	@# 由内向外签：先签 Finder 右键菜单扩展（带它自己的沙盒权限），再签主程序
+	@# 由内向外签：先签内置虚拟麦克风驱动与 Finder 右键菜单扩展，再签主程序
+	@codesign --force --options runtime --timestamp=none \
+		-s $(SIGN_ID) $(BUILD_DIR)/Build/Products/Release/MAIO.app/Contents/Resources/MAIOAudio.driver
 	@codesign --force --options runtime --timestamp=none --entitlements FinderSync/FinderSync.entitlements \
 		-s $(SIGN_ID) $(BUILD_DIR)/Build/Products/Release/MAIO.app/Contents/PlugIns/MAIOFinderSync.appex
 	@codesign --force --options runtime --timestamp=none --entitlements App/MAIO.entitlements \

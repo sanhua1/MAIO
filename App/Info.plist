@@ -15,7 +15,9 @@
 		</dict>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>MAIO 录屏时可以同时录下麦克风的声音（只在你打开「录麦克风」时使用）。</string>
+	<string>MAIO 用于麦克风实时降噪、音响回声消除，以及录屏时同步录制麦克风声音。</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>MAIO 用于捕获系统外放音频作为参考信号，从而在通话时消除麦克风录到的音响声音（仅在你开启「消除音响外放」时使用）。</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>MAIO 需要通过 AppleScript 执行你绑定到快捷键的脚本，以及让 Finder 新建文件、获取当前文件夹（Finder 增强）。</string>
 </dict>

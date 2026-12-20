@@ -33,6 +33,8 @@
 | [Cardinal](https://github.com/cardisoft/cardinal) | MIT | 启动器（M7）：**Everything 语法**（解析、优先级、过滤器执行顺序）、按 `/` 切段的路径匹配规则、FSEvents"最小祖先覆盖"合并重扫、默认忽略目录 | `cardinal-syntax/src/lib.rs`、`doc/pub/search-syntax.md`、`query-segmentation/`、`search-cache/src/cache.rs`（事件应用 919-1043）、`cardinal/src/hooks/useIgnorePaths.ts` |
 | [MacEverything](https://github.com/joshua-wu/MacEverything) | MIT | 启动器（M7）：只作对照。**反面教材**：每个文件存完整路径、三字母组倒排太占内存、目录改名不处理子树、回放流和实时流之间有空窗 | `MacEverything/Core/SearchEngineAdvancedQuery.cpp`（扩展名索引、候选集竞争） |
 | [MonitorControl](https://github.com/MonitorControl/MonitorControl) | MIT | 外接显示器（M9，已用于 `FeatureDisplay`）：Apple Silicon 的 DDC/CI 读写、IORegistry 找显示器、媒体键接管规则 | `MonitorControl/Support/Arm64DDC.swift`（IOAVService、包格式、配对）、`Support/MediaKeyTapManager.swift`（接管规则、⌥ 打开设置）、`Support/OSDUtils.swift`（系统浮窗，macOS 27 上已失效） |
+| [LocalVQE](https://github.com/localai-org/LocalVQE) | Apache-2.0（代码）、CC BY 4.0（权重）、ggml MIT | 麦克风（M10）：神经网络回声消除，**推理代码与 ggml 已 vendored 进 `Packages/MAIO/Sources/CLocalVQE`、`CGGML`**（ADR-0033），这里只用来对照上游 | `ggml/localvqe_api.h`（流式 C API）、`ggml/daf_frontend.h`（GCC-PHAT 预对齐 + 1 s 分块自适应滤波，决定了「参考早多少都行、只怕晚」）、`ggml/localvqe_graph.cpp`、`README.md`（模型清单与评测）；子模块 `ggml/vendor/ggml` 需 `git submodule update --init` |
+| [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) | MIT OR Apache-2.0（代码与权重） | 麦克风（M10）降噪：`Packages/MAIO/Sources/CDeepFilterNet` 是对照它写的 C 移植（ADR-0034） | `DeepFilterNet/df/deepfilternet3.py`、`df/modules.py`（网络）、`libDF/src/lib.rs`（STFT / 特征归一化）、`libDF/src/tract.rs`（流式对齐、atten_lim） |
 
 ## 计划中（到对应里程碑再拉取）
 

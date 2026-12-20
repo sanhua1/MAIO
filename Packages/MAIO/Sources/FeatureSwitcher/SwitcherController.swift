@@ -116,10 +116,10 @@ final class SwitcherController {
         case .confirm: finish(confirm: true)
         case .cancel: finish(confirm: false)
         case let .closeWindow(item):
-            WindowActions.close(element: element(for: item))
+            WindowActions.close(item: item, element: element(for: item))
             removeItems { $0.id == item.id }
         case let .minimizeWindow(item):
-            WindowActions.minimize(element: element(for: item))
+            WindowActions.minimize(item: item, element: element(for: item))
             removeItems { $0.id == item.id }
         case let .hideApp(item):
             WindowActions.hide(pid: item.pid)

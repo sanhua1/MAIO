@@ -12,6 +12,10 @@ enum WindowActions {
     static let maxRetries = 2
 
     static func focus(_ item: SwitcherItem, element: AXUIElement?, logger: Logger) {
+        if item.pid == ProcessInfo.processInfo.processIdentifier {
+            focusOwnWindow(item, logger: logger)
+            return
+        }
         guard let app = NSRunningApplication(processIdentifier: item.pid) else { return }
         if app.isHidden {
             app.unhide()
@@ -87,12 +91,44 @@ enum WindowActions {
         }
     }
 
-    static func close(element: AXUIElement?) {
+    private static func focusOwnWindow(_ item: SwitcherItem, logger: Logger) {
+        if NSApp.isHidden {
+            NSApp.unhide(nil)
+        }
+        if let windowID = item.windowID, let window = ownWindow(id: windowID) {
+            if window.isMiniaturized {
+                window.deminiaturize(nil)
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            logger.notice("切换：MAIO 自身窗口 #\(windowID) 成功")
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    private static func ownWindow(id: UInt32) -> NSWindow? {
+        NSApp.windows.first { $0.windowNumber == Int(id) }
+    }
+
+    static func close(item: SwitcherItem, element: AXUIElement?) {
+        if item.pid == ProcessInfo.processInfo.processIdentifier {
+            if let windowID = item.windowID {
+                ownWindow(id: windowID)?.performClose(nil)
+            }
+            return
+        }
         guard let element, let button: AXUIElement = AXHelper.attribute(element, kAXCloseButtonAttribute) else { return }
         AXHelper.perform(button, kAXPressAction)
     }
 
-    static func minimize(element: AXUIElement?) {
+    static func minimize(item: SwitcherItem, element: AXUIElement?) {
+        if item.pid == ProcessInfo.processInfo.processIdentifier {
+            if let windowID = item.windowID {
+                ownWindow(id: windowID)?.miniaturize(nil)
+            }
+            return
+        }
         guard let element else { return }
         AXHelper.set(element, kAXMinimizedAttribute, kCFBooleanTrue)
     }

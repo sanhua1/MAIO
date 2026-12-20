@@ -17,8 +17,6 @@ final class AppModifierController {
     @ObservationIgnored private var frontmost: String?
     /// 现在写在键盘上的规则（nil = 设备映射）
     @ObservationIgnored private var applied: [ModifierKey: ModifierTarget]?
-    /// 没有偏好的键盘：第一次改写之前的服务属性
-    @ObservationIgnored private var originals: [DeviceKey: ModifierMapping] = [:]
     /// 改写过的键盘（离开时要写回）
     @ObservationIgnored private var touched: Set<DeviceKey> = []
     @ObservationIgnored private var watchTask: Task<Void, Never>?
@@ -111,12 +109,10 @@ final class AppModifierController {
         reapplyTask = nil
     }
 
-    /// 上次运行时 MAIO 可能在游戏前台时崩溃，留下改写过的映射：有偏好的键盘按偏好恢复
+    /// 上次运行时 MAIO 可能在游戏前台时被结束，留下改写过的映射：每个键盘都写回设备映射（没有偏好的 = 不改写）
     private func healSavedKeyboards() {
         for device in keyboards.keyboards() {
-            if let saved = savedMapping(device.key) {
-                keyboards.apply(saved.pairs, to: device.key)
-            }
+            keyboards.apply(base(of: device.key).pairs, to: device.key)
         }
     }
 
@@ -207,16 +203,10 @@ final class AppModifierController {
         touched = []
     }
 
-    /// 设备映射：偏好优先；没有偏好的用第一次改写之前的服务属性
+    /// 设备映射：有系统修饰键偏好的按偏好；没有偏好的就是不改写（和系统自己的行为一致）。
+    /// 不能用"第一次改写之前读到的服务属性"：MAIO 在游戏中途被结束 / 重启后，键盘上残留的对调会被当成原状，
+    /// 之后每次离开游戏都把对调写回去（2026-12-19 用户打完英雄联盟后外接键盘 ⌘⌃ 一直是反的）。
     private func base(of device: DeviceKey) -> ModifierMapping {
-        if let saved = savedMapping(device) {
-            return saved
-        }
-        if let original = originals[device] {
-            return original
-        }
-        let current = ModifierMapping(pairs: keyboards.currentPairs(of: device) ?? [])
-        originals[device] = current
-        return current
+        savedMapping(device) ?? ModifierMapping(pairs: [])
     }
 }

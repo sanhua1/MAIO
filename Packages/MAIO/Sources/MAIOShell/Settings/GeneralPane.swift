@@ -7,6 +7,7 @@ struct GeneralPane: View {
     let controller: MAIOAppController
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
     @State private var launchError: String?
+    @State private var restartError: String?
 
     var body: some View {
         Form {
@@ -16,6 +17,18 @@ struct GeneralPane: View {
                     .onChange(of: launchAtLogin) { _, enabled in setLaunchAtLogin(enabled) }
                 if let launchError {
                     Text(launchError).font(.caption).foregroundStyle(.red)
+                }
+                LabeledContent("重启 MAIO") {
+                    Button("重启") {
+                        do {
+                            try AppTermination.restart()
+                        } catch {
+                            restartError = "重启失败：\(error.localizedDescription)"
+                        }
+                    }
+                }
+                if let restartError {
+                    Text(restartError).font(.caption).foregroundStyle(.red)
                 }
             }
             RemoteDesktopSection(mode: controller.runtime.remoteDesktop)

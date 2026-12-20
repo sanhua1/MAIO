@@ -15,3 +15,5 @@ cardinal	https://github.com/cardisoft/cardinal.git	4c50734f9a	MIT
 oil-find	https://github.com/oil-oil/oil-find.git	8f7b9db9e9	MIT
 MacEverything	https://github.com/joshua-wu/MacEverything.git	26f0332c05	MIT
 MonitorControl	https://github.com/MonitorControl/MonitorControl.git	7cfe6450	MIT
+LocalVQE	https://github.com/localai-org/LocalVQE.git	cf5bac96b3	Apache-2.0（代码）；权重 CC BY 4.0；子模块 ggml MIT
+DeepFilterNet	https://github.com/Rikorose/DeepFilterNet.git	7b14b895fe	MIT OR Apache-2.0（代码与模型权重）

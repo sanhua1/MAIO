@@ -80,6 +80,31 @@ struct AppModifierControllerTests {
 
         controller.stop()
     }
+
+    /// 回归：MAIO 在游戏中途被结束后重启，外接键盘上还留着对调；不能把残留当成原状，离开游戏后要回到不改写
+    @Test func `heals swap left over from previous run on keyboard without preferences`() async {
+        let context = FakeFeatureContext(featureID: "keys")
+        let hid = FakeKeyboardHID(devices: [KeyboardDevice(key: externalKey, name: "Makey75", isBuiltIn: false)])
+        let swapped = AppModifierRules.compose(ModifierMapping(pairs: []), [.command: .control, .control: .command]).pairs
+        hid.pairsByDevice[externalKey] = swapped
+        let controller = AppModifierController(
+            context: context,
+            keyboards: hid,
+            savedMapping: { _ in nil },
+            isModifierHeld: { false },
+            attachReapplyDelays: [.milliseconds(10)],
+        )
+        controller.update([AppModifierRule(bundleID: game, name: "LoL", swaps: ModifierSwap.commandControl)])
+        #expect(hid.currentPairs(of: externalKey)?.isEmpty == true)
+
+        context.fakeEvents.setFrontmost(game)
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(Set(hid.currentPairs(of: externalKey) ?? []) == Set(swapped))
+        context.fakeEvents.setFrontmost(otherApp)
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(hid.currentPairs(of: externalKey)?.isEmpty == true)
+        controller.stop()
+    }
 }
 
 private final class FakeWatch: KeyboardAttachmentWatch {

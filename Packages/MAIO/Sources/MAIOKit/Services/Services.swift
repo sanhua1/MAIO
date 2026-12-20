@@ -8,6 +8,8 @@ public enum Permission: String, Sendable, Hashable, Codable, CaseIterable, Ident
     case inputMonitoring
     /// 屏幕录制：截图、窗口缩略图
     case screenRecording
+    /// 麦克风：实时音频采集与降噪、录屏收音
+    case microphone
 
     public var id: String {
         rawValue
@@ -18,6 +20,7 @@ public enum Permission: String, Sendable, Hashable, Codable, CaseIterable, Ident
         case .accessibility: "辅助功能"
         case .inputMonitoring: "输入监控"
         case .screenRecording: "屏幕与系统录音"
+        case .microphone: "麦克风"
         }
     }
 }

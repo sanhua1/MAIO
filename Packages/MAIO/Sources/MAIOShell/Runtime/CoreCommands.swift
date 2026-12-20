@@ -6,6 +6,7 @@ import MAIOKit
 enum CoreCommands {
     static let openSettings: CommandID = "maio.openSettings"
     static let quit: CommandID = "maio.quit"
+    static let restart: CommandID = "maio.restart"
     static let restoreSystemShortcuts: CommandID = "maio.restoreSystemShortcuts"
 
     static let manifest = FeatureManifest(
@@ -21,6 +22,7 @@ enum CoreCommands {
                 title: "恢复 MAIO 禁用的全部系统快捷键",
                 summary: "把 MAIO 禁用过的系统快捷键全部恢复为原始设置",
             ),
+            CommandDescriptor(id: restart, title: "重启 MAIO"),
         ],
     )
 
@@ -43,6 +45,10 @@ enum CoreCommands {
                 count == 0 ? "没有需要恢复的系统快捷键" : "已恢复 \(count) 个系统快捷键",
                 symbol: "arrow.uturn.backward",
             )
+            return .null
+        }
+        bus.register(manifest.commands[3], owner: .core) { _ in
+            try AppTermination.restart()
             return .null
         }
     }

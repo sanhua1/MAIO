@@ -11,8 +11,8 @@ packages:
 # 版本号：主程序和 Finder 扩展共用（扩展版本必须和主程序一致）
 settings:
   base:
-    MARKETING_VERSION: "0.3.6"
-    CURRENT_PROJECT_VERSION: "22"
+    MARKETING_VERSION: "0.4.0"
+    CURRENT_PROJECT_VERSION: "23"
   configs:
     # 发布包去掉调试符号表：不 strip 的话，STABS 调试映射里留着源文件和 .o 的绝对路径（含本机用户名）。
     # 只有 archive 才默认执行 strip，`xcodebuild build` 要显式打开 DEPLOYMENT_POSTPROCESSING。
@@ -38,6 +38,12 @@ targets:
         product: MAIOApp
       # Finder 右键菜单扩展，打包到 Contents/PlugIns
       - target: MAIOFinderSync
+      # 内置虚拟麦克风 HAL 驱动，打包到 Contents/Resources/MAIOAudio.driver（ADR-0029）
+      - target: MAIOAudio
+        embed: true
+        codeSign: true
+        copy:
+          destination: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.maio.MAIO
@@ -70,3 +76,24 @@ targets:
         CODE_SIGN_ENTITLEMENTS: FinderSync/FinderSync.entitlements
         INFOPLIST_FILE: FinderSync/Info.plist
         GENERATE_INFOPLIST_FILE: YES
+  # 内置 CoreAudio HAL 虚拟麦克风驱动（ADR-0029，纯 C99，安装到 /Library/Audio/Plug-Ins/HAL/）
+  MAIOAudio:
+    type: bundle
+    platform: macOS
+    sources:
+      - path: AudioDriver
+        excludes: ["Info.plist"]
+    dependencies:
+      - sdk: CoreAudio.framework
+      - sdk: CoreFoundation.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.maio.audio.driver
+        PRODUCT_NAME: MAIOAudio
+        WRAPPER_EXTENSION: driver
+        ENABLE_HARDENED_RUNTIME: YES
+        INFOPLIST_FILE: AudioDriver/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        GCC_C_LANGUAGE_STANDARD: c11
+        GCC_TREAT_WARNINGS_AS_ERRORS: YES
+        WARNING_CFLAGS: "-Wall -Wextra"
