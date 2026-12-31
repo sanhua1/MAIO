@@ -12,6 +12,8 @@ enum CaptureAction {
     case ocr
     /// 识别文字后直接交给翻译窗口；不复制图片
     case translate
+    /// 在原图上嵌入译文并贴出；不复制原图
+    case translateOverlay
     /// 长截图：从选区开始往下滚动拼接
     case scrolling
     /// 录屏（MP4 / GIF）

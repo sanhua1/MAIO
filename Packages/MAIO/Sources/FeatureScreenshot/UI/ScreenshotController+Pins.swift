@@ -125,6 +125,8 @@ extension ScreenshotController {
         case .translate:
             let image = pin.outputImage
             Task { await recognize(image, recordID: pin.recordID, translate: true) }
+        case .translateOverlay:
+            Task { await translateOverlay(on: pin) }
         case .close:
             pins.close(pin)
         case .closeAll:

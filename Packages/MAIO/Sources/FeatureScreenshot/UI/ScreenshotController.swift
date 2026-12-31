@@ -154,23 +154,33 @@ final class ScreenshotController {
             previous?.activate()
             beginRecording(from: result)
         case let .image(result, action):
-            let asksLocation = action == .save && context.settings.load(ScreenshotSettings.self).askSaveLocation
-            // 识别文字时接着会打开 MAIO 的结果窗口或翻译窗口，不切回原 App
-            if !asksLocation, !action.recognizesText {
+            finishImageAction(result, action: action, previous: previous, editing: editing)
+        }
+    }
+
+    private func finishImageAction(
+        _ result: CaptureResult, action: CaptureAction, previous: NSRunningApplication?, editing: Editing?,
+    ) {
+        let asksLocation = action == .save && context.settings.load(ScreenshotSettings.self).askSaveLocation
+        if !asksLocation, !action.recognizesText {
+            previous?.activate()
+        }
+        let copies = !action.recognizesText && action != .translateOverlay
+        Task {
+            let recordID = await output(
+                result, action: action, sourceApp: previous?.bundleIdentifier, asksLocation: asksLocation,
+                updating: editing?.recordID, copies: copies,
+            )
+            if action == .translateOverlay {
+                finishTranslateOverlay(result: result, recordID: recordID, editing: editing)
+            } else {
+                finishPinning(result: result, action: action, recordID: recordID, editing: editing)
+            }
+            if asksLocation {
                 previous?.activate()
             }
-            Task {
-                let recordID = await output(
-                    result, action: action, sourceApp: previous?.bundleIdentifier, asksLocation: asksLocation,
-                    updating: editing?.recordID, copies: !action.recognizesText,
-                )
-                finishPinning(result: result, action: action, recordID: recordID, editing: editing)
-                if asksLocation {
-                    previous?.activate()
-                }
-                if action.recognizesText {
-                    await recognize(result.finalImage, recordID: recordID, translate: action == .translate)
-                }
+            if action.recognizesText {
+                await recognize(result.finalImage, recordID: recordID, translate: action == .translate)
             }
         }
     }

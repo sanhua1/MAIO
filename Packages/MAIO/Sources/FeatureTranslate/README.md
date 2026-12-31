@@ -10,6 +10,7 @@
 | `translate.selection` | 无 | 只翻译选中的文字，没有选中时提示 |
 | `translate.input` | 无 | 打开空的输入框 |
 | `translate.text` | `text` | 契约 `TranslateTextContract`：打开窗口并翻译传入的文字（M5 截图 OCR 调用） |
+| `translate.batch` | `texts`、`timeoutSeconds` | 契约 `TranslateBatchContract`：不打开窗口，按设置顺序用已启用的翻译源批量翻译多段文字；单源超时（默认 5 秒）或失败自动顺延到下一个已启用源（ADR-0037） |
 
 窗口内：回车翻译，⇧回车换行，Esc 或 ⌘W 关闭；输入框和选中的译文里 ⌘A、⌘C、⌘V 等标准快捷键可用；📌 固定后失去焦点不关闭；每张结果卡片可以复制、折叠、失败时重试。
 

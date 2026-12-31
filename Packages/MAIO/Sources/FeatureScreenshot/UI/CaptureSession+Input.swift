@@ -154,21 +154,29 @@ extension CaptureSession {
             }
         case (8, []): copyColor()
         case (0, [.command]): selectWholeDisplay()
-        case let (code, [.command]) where Self.outputShortcuts[code] != nil:
-            if let action = Self.outputShortcuts[code] {
-                confirm(action)
-            }
         case (123 ... 126, []), (123 ... 126, [.shift]): nudge(keyCode: event.keyCode, resize: modifiers == .shift)
-        default: return handleFunctionKey(event.keyCode, modifiers: modifiers)
+        default:
+            if let action = Self.outputShortcut(for: event.keyCode, modifiers: modifiers) {
+                confirm(action)
+                return true
+            }
+            return handleFunctionKey(event.keyCode, modifiers: modifiers)
         }
         return true
     }
 
-    /// 标注相关的按键：工具字母、撤销重做、删除选中对象、方向键移动选中对象
-    /// ⌘S 保存、⌘P 贴图、⌘O 识别文字、⌘T 翻译、⌘L 长截图、⌘R 录屏（按物理键位）
+    /// ⌘S 保存、⌘P 贴图、⌘O 识别文字、⌘T 翻译、⌘⇧T 原图翻译、⌘L 长截图、⌘R 录屏（按物理键位）
     private static let outputShortcuts: [UInt16: CaptureAction] = [
         1: .save, 35: .pin, 31: .ocr, 17: .translate, 37: .scrolling, 15: .record,
     ]
+
+    private static func outputShortcut(for keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> CaptureAction? {
+        if modifiers == [.command, .shift], keyCode == 17 {
+            return .translateOverlay
+        }
+        guard modifiers == [.command] else { return nil }
+        return outputShortcuts[keyCode]
+    }
 
     private func handleAnnotationKey(_ keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
         guard interaction.selection != nil, !interaction.isDragging, !editor.isDragging else { return false }

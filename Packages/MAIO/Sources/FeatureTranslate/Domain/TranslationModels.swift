@@ -59,4 +59,17 @@ protocol TranslationProvider: Sendable {
     /// 翻译。支持逐字输出的源（大模型）每收到一段就调用 `onPartial`，参数是目前为止的完整译文。
     func translate(_ request: TranslationRequest, onPartial: @escaping @Sendable (String) -> Void) async throws
         -> TranslationResult
+
+    /// 批量翻译多段文字（顺序与数量严格对应输入）。原生支持数组的翻译源应覆写以减少网络往返。
+    func translateBatch(_ texts: [String], source: Language, target: Language, detected: Language?) async throws
+        -> [String]
+}
+
+extension TranslationProvider {
+    func translateBatch(_ texts: [String], source: Language, target: Language, detected: Language?) async throws
+        -> [String] {
+        try await DefaultBatchTranslation.translate(
+            texts, using: self, source: source, target: target, detected: detected,
+        )
+    }
 }

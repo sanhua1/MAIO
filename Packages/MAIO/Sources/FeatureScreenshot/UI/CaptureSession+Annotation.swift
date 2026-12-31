@@ -47,6 +47,7 @@ extension CaptureSession {
         case .copy: confirm(.copy)
         case .ocr: confirm(.ocr)
         case .translate: confirm(.translate)
+        case .translateOverlay: confirm(.translateOverlay)
         case .scrolling: confirm(.scrolling)
         case .record: confirm(.record)
         default: return false

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 @testable import MAIOCore
 import MAIOKit
@@ -7,9 +8,9 @@ import Testing
 struct RemoteDesktopRoutingTests {
     private let remote = "com.netease.uuremote"
 
-    private func key(_ chord: String, _ kind: KeyEvent.Kind = .down) -> KeyEvent {
+    private func key(_ chord: String, _ kind: KeyEvent.Kind = .down, isRepeat: Bool = false) -> KeyEvent {
         let parsed = KeyChord(string: chord)!
-        return KeyEvent(kind: kind, keyCode: parsed.keyCode, modifiers: parsed.modifiers)
+        return KeyEvent(kind: kind, keyCode: parsed.keyCode, modifiers: parsed.modifiers, isRepeat: isRepeat)
     }
 
     private func router(frontmost: String?) throws -> KeyboardRouter {
@@ -22,6 +23,7 @@ struct RemoteDesktopRoutingTests {
         router.table = HotkeyTable(bindings: [binding]) { _ in true }
         router.filters = [KeyFilterEntry(token: FilterToken(rawValue: 1), filter: SwallowFilter())]
         router.passthroughApps = [remote]
+        router.repeatFixApps = [remote]
         router.frontmost = frontmost
         return router
     }
@@ -47,6 +49,30 @@ struct RemoteDesktopRoutingTests {
         #expect(router.route(key("x")) == .swallow)
         router.frontmost = remote
         #expect(router.route(key("x", .up)) == .swallow)
+    }
+
+    /// UU 远程丢掉所有长按重复（ADR-0036）
+    @Test func `held key repeats as new presses in UU`() throws {
+        var router = try router(frontmost: remote)
+        #expect(router.route(key("delete")) == .pass)
+        #expect(router.route(key("delete", isRepeat: true)) == .init(consume: true, effect: .repostAsNewPress))
+        #expect(router.route(key("delete", isRepeat: true)) == .init(consume: true, effect: .repostAsNewPress))
+        #expect(router.route(key("delete", .up)) == .pass)
+        #expect(router.route(key("delete", isRepeat: true)) == .pass)
+    }
+
+    @Test func `key held before entering UU keeps its repeat flag`() throws {
+        var router = try router(frontmost: "com.apple.Safari")
+        #expect(router.route(key("delete")) == .pass)
+        router.frontmost = remote
+        #expect(router.route(key("delete", isRepeat: true)) == .pass)
+    }
+
+    @Test func `other remote apps keep the repeat flag`() throws {
+        var router = try router(frontmost: "com.apple.ScreenSharing")
+        router.passthroughApps.insert("com.apple.ScreenSharing")
+        #expect(router.route(key("delete")) == .pass)
+        #expect(router.route(key("delete", isRepeat: true)) == .pass)
     }
 
     @Test func `sessions keep their keys`() throws {
@@ -92,5 +118,69 @@ struct RemoteDesktopModeTests {
         #expect(!reloaded.settings.bundleIDs.contains("com.netease.uuremote"))
         reloaded.restoreDefaults()
         #expect(reloaded.settings.bundleIDs == RemoteDesktopSettings.defaultBundleIDs)
+    }
+
+    @Test func `reports active changes as a system fact`() async {
+        let mode = RemoteDesktopMode(config: makeConfig(), input: InputEngine { _ in })
+        let events = WorkspaceEvents()
+        mode.onCapsForwardingChange = { events.updateCapsForwarding($0) }
+        var changes = events.capsForwardingChanges().makeAsyncIterator()
+        mode.updateFrontmost("com.netease.uuremote")
+        #expect(events.forwardsCapsToRemote)
+        #expect(await changes.next() == true)
+        // 总开关关掉：立即不再算远程
+        mode.setEnabled(false)
+        #expect(!events.forwardsCapsToRemote)
+        #expect(await changes.next() == false)
+    }
+
+    @Test func `caps forwarding has its own switch`() {
+        let mode = RemoteDesktopMode(config: makeConfig(), input: InputEngine { _ in })
+        var changes: [Bool] = []
+        mode.onCapsForwardingChange = { changes.append($0) }
+        mode.updateFrontmost("com.netease.uuremote")
+        mode.setForwardsCaps(false)
+        #expect(mode.isActive)
+        mode.updateFrontmost("com.apple.Safari")
+        mode.updateFrontmost("com.netease.uuremote")
+        #expect(changes == [true, false])
+    }
+
+    @Test func `repeat fix follows both switches and the app list`() {
+        var settings = RemoteDesktopSettings()
+        #expect(settings.repeatFixApps == ["com.netease.uuremote"])
+        settings.repeatsHeldKeys = false
+        #expect(settings.repeatFixApps.isEmpty)
+        settings.repeatsHeldKeys = true
+        settings.enabled = false
+        #expect(settings.repeatFixApps.isEmpty)
+        settings.enabled = true
+        settings.bundleIDs = ["com.apple.ScreenSharing"]
+        #expect(settings.repeatFixApps.isEmpty)
+    }
+
+    /// v0.4.0 及以前的配置文件没有这两个开关
+    @Test func `old config keeps its list and gets the new switches`() throws {
+        let config = makeConfig()
+        try config.write(["schemaVersion": 1, "enabled": true, "bundleIDs": ["com.example.vm"]], to: RemoteDesktopSettings.path)
+        let mode = RemoteDesktopMode(config: config, input: InputEngine { _ in })
+        #expect(mode.settings.bundleIDs == ["com.example.vm"])
+        #expect(mode.settings.forwardsCaps)
+        #expect(mode.settings.repeatsHeldKeys)
+    }
+}
+
+struct SyntheticKeyEventTests {
+    /// 系统默认给 Caps 的键码生成 flagsChanged，远程软件只会当成切换大写
+    @Test func `caps is sent as a plain key`() throws {
+        let down = try #require(EventPoster.keyEvent(keyCode: 57, isDown: true, flags: [.maskShift, .maskAlphaShift]))
+        let up = try #require(EventPoster.keyEvent(keyCode: 57, isDown: false, flags: []))
+        #expect(down.type == .keyDown)
+        #expect(up.type == .keyUp)
+        #expect(down.getIntegerValueField(.keyboardEventKeycode) == 57)
+        #expect(down.flags.contains(.maskShift))
+        #expect(!down.flags.contains(.maskAlphaShift))
+        #expect(SyntheticMarker.isMarked(down))
+        #expect(down.getIntegerValueField(.keyboardEventAutorepeat) == 0)
     }
 }

@@ -58,8 +58,11 @@ final class KeyboardTap: Sendable {
         state.withLock { $0.router.frontmost = frontmost }
     }
 
-    func update(passthroughApps: Set<String>) {
-        state.withLock { $0.router.passthroughApps = passthroughApps }
+    func update(passthroughApps: Set<String>, repeatFixApps: Set<String>) {
+        state.withLock {
+            $0.router.passthroughApps = passthroughApps
+            $0.router.repeatFixApps = repeatFixApps
+        }
     }
 
     func setRecorder(_ recorder: (@Sendable (KeyChord) -> Void)?) {
@@ -121,6 +124,9 @@ final class KeyboardTap: Sendable {
         case let .fire(binding): onFire(binding)
         // 在 tap 线程上立即发出，保证排在后面的真实按键之前
         case let .post(chord): poster.post(.keyStroke(chord))
+        // 不能只把原事件的重复标记清零：实测 UU 远程仍然丢掉，必须是新建的事件
+        case .repostAsNewPress:
+            EventPoster.keyEvent(keyCode: keyCode, isDown: true, flags: event.flags)?.post(tap: .cgSessionEventTap)
         case nil: break
         }
         return decision.consume ? nil : Unmanaged.passUnretained(event)

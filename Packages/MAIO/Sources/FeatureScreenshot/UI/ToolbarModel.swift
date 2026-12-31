@@ -21,6 +21,7 @@ enum ToolbarCommand {
     case pin
     case ocr
     case translate
+    case translateOverlay
     case scrolling
     case record
     case copy

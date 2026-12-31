@@ -37,9 +37,38 @@ struct VolcengineProvider: TranslationProvider {
 
     func translate(_ request: TranslationRequest, onPartial _: @escaping @Sendable (String) -> Void) async throws
         -> TranslationResult {
-        let target = try request.targetCode(Self.code)
-        let source = request.source == .auto ? nil : try request.sourceCode(Self.code)
-        let payload = try JSONEncoder().encode(Body(SourceLanguage: source, TargetLanguage: target, TextList: [request.text]))
+        let items = try await sendBatch([request.text], source: request.source, target: request.target)
+        return TranslationResult(text: items.joined(separator: "\n"))
+    }
+
+    /// 火山引擎 TranslateText 原生支持 TextList 批量数组（单次最多 16 条），按批并发减少往返。
+    func translateBatch(_ texts: [String], source: Language, target: Language, detected _: Language?) async throws
+        -> [String] {
+        guard !texts.isEmpty else { return [] }
+        let chunkSize = 16
+        if texts.count <= chunkSize {
+            return try await sendBatch(texts, source: source, target: target)
+        }
+        let chunks = stride(from: 0, to: texts.count, by: chunkSize).map { start in
+            Array(texts[start ..< min(start + chunkSize, texts.count)])
+        }
+        var results = Array(repeating: [String](), count: chunks.count)
+        try await withThrowingTaskGroup(of: (Int, [String]).self) { group in
+            for (index, chunk) in chunks.enumerated() {
+                group.addTask { try await (index, sendBatch(chunk, source: source, target: target)) }
+            }
+            for try await (index, translated) in group {
+                results[index] = translated
+            }
+        }
+        return results.flatMap(\.self)
+    }
+
+    private func sendBatch(_ texts: [String], source: Language, target: Language) async throws -> [String] {
+        let probe = TranslationRequest(text: "", source: source, target: target, detected: nil)
+        let targetCode = try probe.targetCode(Self.code)
+        let sourceCode = source == .auto ? nil : try probe.sourceCode(Self.code)
+        let payload = try JSONEncoder().encode(Body(SourceLanguage: sourceCode, TargetLanguage: targetCode, TextList: texts))
         let signing = VolcengineSigning(host: Self.host, query: Self.query, payload: payload, date: Date())
         var urlRequest = try URLRequest(
             url: URL.fixed("https://\(Self.host)/?\(Self.query)"),
@@ -59,7 +88,7 @@ struct VolcengineProvider: TranslationProvider {
             throw TranslationError.service("火山翻译错误 \(error.Code ?? "")：\(error.Message ?? "未知错误")")
         }
         guard let items = response.TranslationList else { throw TranslationError.badResponse(HTTPClient.snippet(data)) }
-        return TranslationResult(text: items.map(\.Translation).joined(separator: "\n"))
+        return items.map(\.Translation)
     }
 
     static func code(_ language: Language) -> String? {

@@ -188,6 +188,24 @@ public final class FakeSystemEvents: SystemEventService {
     public var frontmostBundleID: String?
     private var continuations: [UUID: AsyncStream<String?>.Continuation] = [:]
 
+    public private(set) var forwardsCapsToRemote = false
+    private var capsForwardingContinuations: [UUID: AsyncStream<Bool>.Continuation] = [:]
+
+    public func setForwardsCapsToRemote(_ active: Bool) {
+        forwardsCapsToRemote = active
+        capsForwardingContinuations.values.forEach { $0.yield(active) }
+    }
+
+    public func capsForwardingChanges() -> AsyncStream<Bool> {
+        let (stream, continuation) = AsyncStream.makeStream(of: Bool.self)
+        let id = UUID()
+        capsForwardingContinuations[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { @MainActor in self?.capsForwardingContinuations[id] = nil }
+        }
+        return stream
+    }
+
     public init(frontmostBundleID: String? = nil) {
         self.frontmostBundleID = frontmostBundleID
     }

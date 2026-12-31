@@ -66,8 +66,9 @@ public final class InputEngine {
     }
 
     /// 这些 App 在前台时，快捷键、按键过滤器、按钮过滤器都不生效（ADR-0027）
-    func updatePassthroughApps(_ bundleIDs: Set<String>) {
-        keyboard.update(passthroughApps: bundleIDs)
+    /// `repeatFix` 里的 App 会丢掉长按重复，重复键要当成新的按下（ADR-0036）
+    func updatePassthroughApps(_ bundleIDs: Set<String>, repeatFix: Set<String>) {
+        keyboard.update(passthroughApps: bundleIDs, repeatFixApps: repeatFix)
         buttons.update(passthroughApps: bundleIDs)
     }
 

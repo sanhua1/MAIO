@@ -33,6 +33,7 @@ struct CaptureToolbar: View {
                     .disabled(!model.capturesScreen)
                 iconButton("text.viewfinder", help: "识别文字（⌘O）") { model.perform(.ocr) }
                 iconButton("translate", help: "截图翻译（⌘T）") { model.perform(.translate) }
+                iconButton("text.below.photo", help: "原图翻译（⌘⇧T）：在原图上嵌入译文并贴出") { model.perform(.translateOverlay) }
                 divider
                 iconButton("square.and.arrow.down", help: "保存（⌘S）") { model.perform(.save) }
                 iconButton("pin", help: "贴图（⌘P），同时复制") { model.perform(.pin) }

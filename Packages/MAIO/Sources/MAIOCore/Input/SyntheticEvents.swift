@@ -15,6 +15,9 @@ final class EventPoster: SyntheticEventPoster {
     func post(_ event: SyntheticEvent) {
         switch event {
         case let .keyStroke(chord): postKeyStroke(chord)
+        case let .key(keyCode, isDown):
+            let held = CGEventSource.flagsState(.combinedSessionState)
+            Self.keyEvent(keyCode: keyCode, isDown: isDown, flags: held)?.post(tap: .cgSessionEventTap)
         case let .scroll(deltaY, deltaX, phase, momentumPhase):
             postScroll(deltaY: deltaY, deltaX: deltaX, phase: phase, momentumPhase: momentumPhase)
         case let .magnify(phase, magnification): postMagnify(phase: phase, magnification: magnification)
@@ -48,6 +51,17 @@ final class EventPoster: SyntheticEventPoster {
         case .cancelled: 8
         case .mayBegin: 128
         }
+    }
+
+    /// 单独的按下 / 抬起。Caps 等修饰键的键码，系统默认生成 flagsChanged，这里改回 keyDown / keyUp；
+    /// `flags` 是当时按着的修饰键，去掉大写锁定（Caps 在这里只当普通键）
+    static func keyEvent(keyCode: UInt16, isDown: Bool, flags: CGEventFlags) -> CGEvent? {
+        let source = CGEventSource(stateID: .privateState)
+        guard let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown) else { return nil }
+        event.type = isDown ? .keyDown : .keyUp
+        event.flags = flags.subtracting(.maskAlphaShift)
+        event.setIntegerValueField(.eventSourceUserData, value: SyntheticMarker.value)
+        return event
     }
 
     private func postKeyStroke(_ chord: KeyChord) {

@@ -9,6 +9,8 @@ enum PinAction {
     case edit
     case ocr
     case translate
+    /// 在原图上嵌入译文
+    case translateOverlay
     case close
     case closeAll
 }
@@ -21,6 +23,16 @@ final class PinWindow: NSPanel {
     /// 对应的历史记录（ADR-0012：每张贴图对应一条历史记录）
     var recordID: String?
     private(set) var image: CGImage
+    /// 原图嵌入翻译后的合成图（与 `image` 保持同朝向、同分辨率）
+    private(set) var translatedImage: CGImage?
+    private(set) var translatedText: String?
+    private(set) var translationServiceName: String?
+    /// 当前是否展示译图（false 时切回原图）
+    private(set) var showsTranslation = false
+    /// 按住空格键临时透视原图
+    private(set) var isPeekingOriginal = false
+    /// 正在识别并生成原图译文
+    private(set) var isTranslatingImage = false
     /// 每 pt 的像素数
     private(set) var scale: CGFloat
     private(set) var state: PinState
@@ -71,6 +83,9 @@ final class PinWindow: NSPanel {
 
     override func resignKey() {
         super.resignKey()
+        if isPeekingOriginal {
+            setPeekingOriginal(false)
+        }
         pinView.needsDisplay = true
     }
 
@@ -161,14 +176,81 @@ final class PinWindow: NSPanel {
         let origin = contentOrigin
         self.image = image
         self.scale = scale
+        clearTranslationState()
         state.imageSize = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
         setContent(origin: origin)
         refreshText()
     }
 
-    /// 按当前旋转输出的图片（复制、保存用）
+    // MARK: 原图嵌入翻译
+
+    /// 贴图当前实际显示的基准图（未旋转）
+    var displayedImage: CGImage {
+        if let translatedImage, showsTranslation, !isPeekingOriginal {
+            return translatedImage
+        }
+        return image
+    }
+
+    var hasTranslation: Bool {
+        translatedImage != nil
+    }
+
+    func setTranslatingImage(_ translating: Bool) {
+        isTranslatingImage = translating
+        pinView.setPersistentHint(translating ? "正在原图翻译…" : nil)
+    }
+
+    func applyTranslation(image composite: CGImage, text: String, serviceName: String) {
+        isTranslatingImage = false
+        translatedImage = composite
+        translatedText = text
+        translationServiceName = serviceName
+        showsTranslation = true
+        isPeekingOriginal = false
+        pinView.setPersistentHint(nil)
+        pinView.needsDisplay = true
+        pinView.flash("已译图（\(serviceName)）· 空格看原图")
+        refreshText()
+    }
+
+    func toggleTranslationDisplay() {
+        guard translatedImage != nil else { return }
+        showsTranslation.toggle()
+        isPeekingOriginal = false
+        pinView.needsDisplay = true
+        pinView.flash(showsTranslation ? "显示译图" : "显示原图")
+        refreshText()
+    }
+
+    func setPeekingOriginal(_ peeking: Bool) {
+        guard translatedImage != nil, showsTranslation, isPeekingOriginal != peeking else { return }
+        isPeekingOriginal = peeking
+        pinView.setPersistentHint(peeking ? "原图对比" : nil)
+        pinView.needsDisplay = true
+    }
+
+    func clearTranslation() {
+        guard translatedImage != nil else { return }
+        clearTranslationState()
+        pinView.needsDisplay = true
+        pinView.flash("已还原原图")
+        refreshText()
+    }
+
+    private func clearTranslationState() {
+        translatedImage = nil
+        translatedText = nil
+        translationServiceName = nil
+        showsTranslation = false
+        isPeekingOriginal = false
+        isTranslatingImage = false
+        pinView.setPersistentHint(nil)
+    }
+
+    /// 按当前旋转输出的图片（复制、保存、实况文本用；显示译图时输出合成译图）
     var outputImage: CGImage {
-        ImageRotation.rotated(image, quarterTurns: state.quarterTurns) ?? image
+        ImageRotation.rotated(displayedImage, quarterTurns: state.quarterTurns) ?? displayedImage
     }
 
     func perform(_ action: PinAction) {

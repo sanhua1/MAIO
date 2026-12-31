@@ -13,6 +13,12 @@ final class CapsKeyMonitor: CapsState, @unchecked Sendable {
     private var manager: IOHIDManager?
     private var runLoop: CFRunLoop?
     private var thread: Thread?
+    /// 按住状态变化时调用（在本类自己的线程上；停止监听时在调用 `stop` 的线程上）
+    private let onChange: @Sendable (Bool) -> Void
+
+    init(onChange: @escaping @Sendable (Bool) -> Void = { _ in }) {
+        self.onChange = onChange
+    }
 
     var isHeld: Bool {
         held.withLock { !$0.isEmpty }
@@ -69,18 +75,29 @@ final class CapsKeyMonitor: CapsState, @unchecked Sendable {
             runLoop = nil
         }
         thread = nil
-        held.withLock { $0.removeAll() }
+        update { $0.removeAll() }
     }
 
     private func handle(_ value: IOHIDValue, sender: UnsafeMutableRawPointer?) {
         let pressed = IOHIDValueGetIntegerValue(value) != 0
         let device = UInt(bitPattern: sender)
-        held.withLock { set in
+        update { set in
             if pressed {
                 set.insert(device)
             } else {
                 set.remove(device)
             }
+        }
+    }
+
+    private func update(_ change: (inout Set<UInt>) -> Void) {
+        let changed: Bool? = held.withLock { set in
+            let before = set.isEmpty
+            change(&set)
+            return set.isEmpty == before ? nil : before
+        }
+        if let changed {
+            onChange(changed)
         }
     }
 }

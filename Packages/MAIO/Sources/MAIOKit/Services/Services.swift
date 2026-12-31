@@ -80,6 +80,9 @@ public extension OverlayService {
 public protocol SystemEventService: AnyObject {
     var frontmostBundleID: String? { get }
     func frontmostApplicationChanges() -> AsyncStream<String?>
+    /// 远程桌面 App 正在前台、按键已让给远程电脑，并且用户打开了"透传 Caps"（ADR-0035）
+    var forwardsCapsToRemote: Bool { get }
+    func capsForwardingChanges() -> AsyncStream<Bool>
 }
 
 /// 密钥存储（ADR-0009）：API Key 等敏感信息只存在这里，不要写进设置文件。

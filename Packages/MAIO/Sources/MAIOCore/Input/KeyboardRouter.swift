@@ -14,6 +14,8 @@ struct KeyboardRouter {
         case fire(CommandBinding)
         /// 按键过滤器要求改发的组合键
         case post(KeyChord)
+        /// 吞掉"按住产生的重复"，改发一次全新的按下，当成又按了一次（ADR-0036）
+        case repostAsNewPress
     }
 
     struct Decision: Equatable {
@@ -31,6 +33,10 @@ struct KeyboardRouter {
     var filters: [KeyFilterEntry] = []
     /// 远程桌面 App（ADR-0027）：它们在前台时快捷键和按键过滤器都不生效，按键原样交给它们转发
     var passthroughApps: Set<String> = []
+    /// 会丢掉长按重复的远程桌面 App（ADR-0036），`passthroughApps` 的子集
+    var repeatFixApps: Set<String> = []
+    /// 在上面这些 App 里按下、还没松开的键。按着键切进来的不算，它的重复不该变成远程电脑上的按键
+    private var remoteHeldKeys: Set<UInt16> = []
     /// 已吞掉 keyDown 的键：对应的 keyUp 也要吞掉，否则前台 App 会收到孤立的 keyUp
     private(set) var swallowedKeys: Set<UInt16> = []
     /// 会话期间被过滤器改掉的键：原键码 → 交给会话的键码，松开时也按改后的键码交给会话
@@ -48,6 +54,7 @@ struct KeyboardRouter {
             }
             return .pass
         case .up:
+            remoteHeldKeys.remove(event.keyCode)
             if hasSession {
                 // 会话期间松开的键（例如触发会话的那个 Tab）也要清掉记录，否则会话结束后会误吞一次 keyUp
                 swallowedKeys.remove(event.keyCode)
@@ -70,7 +77,7 @@ struct KeyboardRouter {
             return event.isRepeat ? .swallow : Decision(consume: true, effect: .toRecorder(event.chord))
         }
         if isPassthrough {
-            return .pass
+            return routeRemoteKeyDown(event)
         }
         if let decision = filter(event) {
             return decision
@@ -79,6 +86,15 @@ struct KeyboardRouter {
         swallowedKeys.insert(event.keyCode)
         // 按住不放产生的重复事件：吞掉但不重复执行
         return event.isRepeat ? .swallow : Decision(consume: true, effect: .fire(binding))
+    }
+
+    private mutating func routeRemoteKeyDown(_ event: KeyEvent) -> Decision {
+        guard let frontmost, repeatFixApps.contains(frontmost) else { return .pass }
+        guard event.isRepeat else {
+            remoteHeldKeys.insert(event.keyCode)
+            return .pass
+        }
+        return remoteHeldKeys.contains(event.keyCode) ? Decision(consume: true, effect: .repostAsNewPress) : .pass
     }
 
     private var isPassthrough: Bool {

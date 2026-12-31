@@ -10,6 +10,8 @@ import os
 @MainActor
 public final class WorkspaceEvents: SystemEventService {
     public private(set) var frontmostBundleID: String?
+    public private(set) var forwardsCapsToRemote = false
+    private var capsForwardingContinuations: [UUID: AsyncStream<Bool>.Continuation] = [:]
     private var continuations: [UUID: AsyncStream<String?>.Continuation] = [:]
     private var handlers: [(String?) -> Void] = []
     private var observers: [any NSObjectProtocol] = []
@@ -50,6 +52,23 @@ public final class WorkspaceEvents: SystemEventService {
             Task { @MainActor in self?.continuations[id] = nil }
         }
         return stream
+    }
+
+    public func capsForwardingChanges() -> AsyncStream<Bool> {
+        let (stream, continuation) = AsyncStream.makeStream(of: Bool.self, bufferingPolicy: .bufferingNewest(1))
+        let id = UUID()
+        capsForwardingContinuations[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { @MainActor in self?.capsForwardingContinuations[id] = nil }
+        }
+        return stream
+    }
+
+    /// 由 `RemoteDesktopMode` 更新
+    func updateCapsForwarding(_ active: Bool) {
+        guard active != forwardsCapsToRemote else { return }
+        forwardsCapsToRemote = active
+        capsForwardingContinuations.values.forEach { $0.yield(active) }
     }
 
     /// bundle ID 还没登记好时从 App 路径读 Info.plist

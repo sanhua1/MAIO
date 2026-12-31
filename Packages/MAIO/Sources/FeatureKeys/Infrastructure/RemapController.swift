@@ -21,6 +21,9 @@ final class RemapController {
     @ObservationIgnored private var buttonFilter: (filter: MouseRemapFilter, token: FilterToken)?
     @ObservationIgnored private let continuation: AsyncStream<CommandID>.Continuation
     @ObservationIgnored private var commandTask: Task<Void, Never>?
+    /// 远程桌面在前台时把 Caps 的按下 / 松开转给它（ADR-0035）
+    @ObservationIgnored private let capsForwarder: CapsForwarder
+    @ObservationIgnored private var remoteTask: Task<Void, Never>?
     private(set) var capsStatus = CapsStatus.off
     /// HID 层的映射没写进去
     private(set) var mappingFailed = false
@@ -30,6 +33,14 @@ final class RemapController {
         mapping = GlobalKeyMapping(keyboards: keyboards)
         let (commands, continuation) = AsyncStream<CommandID>.makeStream(bufferingPolicy: .bufferingNewest(8))
         self.continuation = continuation
+        let forwarder = CapsForwarder(poster: context.input.poster, isRemote: context.events.forwardsCapsToRemote)
+        capsForwarder = forwarder
+        let remoteChanges = context.events.capsForwardingChanges()
+        remoteTask = Task {
+            for await active in remoteChanges {
+                forwarder.setRemote(active)
+            }
+        }
         commandTask = Task { [context] in
             for await id in commands {
                 do {
@@ -63,6 +74,8 @@ final class RemapController {
     func stop() {
         commandTask?.cancel()
         commandTask = nil
+        remoteTask?.cancel()
+        remoteTask = nil
         continuation.finish()
         updateKeyFilter(KeyRemapFilter.Config())
         updateButtonFilter([:])
@@ -81,7 +94,7 @@ final class RemapController {
         if let monitor {
             return monitor
         }
-        let monitor = CapsKeyMonitor()
+        let monitor = CapsKeyMonitor { [capsForwarder] held in capsForwarder.capsChanged(held: held) }
         let opened = monitor.start()
         guard opened == kIOReturnSuccess else {
             context.logger.error("Caps 分层：打开键盘输入失败 \(opened)")

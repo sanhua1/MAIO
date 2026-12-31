@@ -47,7 +47,7 @@ public final class TranslateFeature: Feature {
             saveSettings: { settings.save($0) },
             logger: { message in logger.info("\(message, privacy: .public)") },
         )
-        TranslateCommands(context: context, window: window).register()
+        TranslateCommands(context: context, window: window, factory: factory).register()
         self.window = window
         factory.prewarm(settings.load(TranslateSettings.self).services)
     }

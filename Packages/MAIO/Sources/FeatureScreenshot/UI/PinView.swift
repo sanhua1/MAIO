@@ -6,6 +6,8 @@ import VisionKit
 final class PinView: NSView {
     weak var window_: PinWindow?
     private var hint: String?
+    /// 常驻提示（例如「正在原图翻译…」「原图对比」），优先于临时提示
+    private var persistentHint: String?
     private var hintTask: Task<Void, Never>?
     /// 滚轮一格 = 一步（开了平滑滚动时一格会变成一串事件）
     private var zoomWheel = WheelStepper()
@@ -99,14 +101,17 @@ final class PinView: NSView {
         context.translateBy(x: content.midX, y: content.midY)
         context.rotate(by: -CGFloat(state.quarterTurns) * .pi / 2)
         let size = CGSize(width: state.imageSize.width * state.zoom, height: state.imageSize.height * state.zoom)
-        context.draw(pin.image, in: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height))
+        context.draw(
+            pin.displayedImage,
+            in: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height),
+        )
         context.restoreGState()
         drawHint(in: content)
     }
 
     private func drawHint(in content: CGRect) {
-        guard let hint else { return }
-        let text = NSAttributedString(string: hint, attributes: [
+        guard let textToShow = persistentHint ?? hint else { return }
+        let text = NSAttributedString(string: textToShow, attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.white,
         ])
         let size = text.size()
@@ -114,6 +119,12 @@ final class PinView: NSView {
         NSColor.black.withAlphaComponent(0.7).setFill()
         NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4).fill()
         text.draw(at: CGPoint(x: box.minX + 6, y: box.minY + 3))
+    }
+
+    func setPersistentHint(_ text: String?) {
+        guard persistentHint != text else { return }
+        persistentHint = text
+        needsDisplay = true
     }
 
     /// 短暂显示提示（缩放比例、透明度）
@@ -220,13 +231,13 @@ final class PinView: NSView {
         }
     }
 
-    private enum Target {
+    enum Target {
         case zoom
         case opacity
     }
 
     /// 按下的修饰键对应调什么；两个设置成同一个键时缩放优先
-    private static func target(for flags: NSEvent.ModifierFlags, controls: PinControls) -> Target? {
+    static func target(for flags: NSEvent.ModifierFlags, controls: PinControls) -> Target? {
         let pressed = flags.intersection([.command, .control, .option, .shift])
         if pressed == controls.zoomModifier.flags {
             return .zoom
@@ -240,65 +251,6 @@ final class PinView: NSView {
     /// 触控板双指缩放
     override func magnify(with event: NSEvent) {
         window_?.zoom(by: 1 + event.magnification, at: CaptureSession.globalMouseLocation())
-    }
-
-    // MARK: 键盘
-
-    override func keyDown(with event: NSEvent) {
-        guard let pin = window_ else { return }
-        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
-        if handleStepKey(event, modifiers: modifiers, pin: pin) || handleTextKey(event, modifiers: modifiers, pin: pin) {
-            return
-        }
-        switch (key, modifiers) {
-        case ("c", .command): pin.perform(.copy)
-        case ("s", .command): pin.perform(.save)
-        case ("w", .command): pin.perform(.close)
-        case ("r", []): pin.apply { $0.rotate(clockwise: true) }
-        case ("r", .shift): pin.apply { $0.rotate(clockwise: false) }
-        case ("e", []): pin.perform(.edit)
-        default:
-            if event.keyCode == 53 {
-                pin.perform(.close)
-            } else if modifiers.isEmpty, let digit = Int(key), let opacity = PinState.opacity(forDigit: digit) {
-                pin.setOpacity(opacity)
-            } else {
-                super.keyDown(with: event)
-            }
-        }
-    }
-
-    /// 选中了文字时：⌘C 复制文字（否则照常复制图片），Esc 先取消选择（再按一次才关闭）
-    private func handleTextKey(_ event: NSEvent, modifiers: NSEvent.ModifierFlags, pin: PinWindow) -> Bool {
-        guard let text = pin.textOverlay.selectedText else { return false }
-        if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "c" {
-            pin.perform(.copyText(text))
-            return true
-        }
-        if event.keyCode == 53 {
-            pin.textOverlay.clearSelection()
-            return true
-        }
-        return false
-    }
-
-    /// 修饰键 + - / =：缩放或透明度，每次 5%（按物理键位，24 是 =，27 是 -）
-    private func handleStepKey(_ event: NSEvent, modifiers: NSEvent.ModifierFlags, pin: PinWindow) -> Bool {
-        guard event.keyCode == 24 || event.keyCode == 27,
-              let target = Self.target(for: modifiers, controls: pin.controls()) else { return false }
-        let steps = event.keyCode == 24 ? 1 : -1
-        switch target {
-        case .zoom: pin.zoom(steps: steps, at: CaptureSession.globalMouseLocation())
-        case .opacity: pin.stepOpacity(steps)
-        }
-        return true
-    }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard window?.isKeyWindow == true, event.modifierFlags.contains(.command) else { return false }
-        keyDown(with: event)
-        return true
     }
 }
 

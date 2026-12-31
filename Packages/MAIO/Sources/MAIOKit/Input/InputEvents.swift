@@ -123,6 +123,9 @@ public struct RealtimeEnvironment: Sendable {
 public enum SyntheticEvent: Sendable, Hashable {
     /// 完整按下并抬起一个组合键（键位重映射）
     case keyStroke(KeyChord)
+    /// 单独的按下或抬起（ADR-0035）。一律发成 keyDown / keyUp，修饰键的键码也不会变成 flagsChanged；
+    /// 发了按下就必须发对应的抬起
+    case key(keyCode: UInt16, isDown: Bool)
     /// 像素级滚动（平滑滚动使用）
     case scroll(deltaY: Double, deltaX: Double, phase: ScrollPhase, momentumPhase: MomentumPhase)
     /// 触控板双指捏合缩放（ADR-0015）。一次缩放 = began → 若干 changed → ended；

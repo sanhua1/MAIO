@@ -41,6 +41,7 @@ public final class MAIORuntime {
         self.events = events
         self.input = input
         remoteDesktop = RemoteDesktopMode(config: config, input: input)
+        remoteDesktop.onCapsForwardingChange = { [weak events] in events?.updateCapsForwarding($0) }
         let commands = catalog.flatMap { type in type.manifest.commands }
         let shortcuts = FeatureShortcutDirectory.Sources(
             bindings: bindings, systemShortcuts: systemShortcuts, reservations: reservations,

@@ -18,6 +18,17 @@ enum PinMenu {
         }
         item("识别文字") { pin.perform(.ocr) }
         item("翻译") { pin.perform(.translate) }
+        if pin.hasTranslation {
+            let toggleTitle = pin.showsTranslation ? "显示原图" : "显示译图"
+            item(toggleTitle, "t") { pin.toggleTranslationDisplay() }
+            if let translatedText = pin.translatedText, !translatedText.isEmpty {
+                item("复制全部译文") { pin.perform(.copyText(translatedText)) }
+            }
+            item("重新原图翻译") { pin.perform(.translateOverlay) }
+            item("清除译图") { pin.clearTranslation() }
+        } else {
+            item(pin.isTranslatingImage ? "正在原图翻译…" : "原图翻译", "t") { pin.perform(.translateOverlay) }
+        }
         menu.addItem(.separator())
         item("顺时针旋转", "r") { pin.apply { $0.rotate(clockwise: true) } }
         item("逆时针旋转") { pin.apply { $0.rotate(clockwise: false) } }
